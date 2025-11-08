@@ -47,10 +47,13 @@ interface CreateDemandDialogProps {
   children: React.ReactNode;
 }
 
+type DemandItemWithUniqueId = DemandItemFormData & { uniqueId: number };
+
 export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
   const [open, setOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string>("");
   const [totalPlan, setTotalPlan] = useState<string>("");
+  const [itemCounter, setItemCounter] = useState(0);
 
   const { data: items = [], isLoading: itemsLoading } = useGetItems();
 
@@ -82,41 +85,47 @@ export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
     );
     if (!selectedItem) return;
 
-    const newItem: DemandItemFormData = {
+    const newItem: DemandItemFormData & { uniqueId: number } = {
+      uniqueId: itemCounter,
       itemId: selectedItem.id,
       itemName: selectedItem.name,
       total_plan: parseFloat(totalPlan),
     };
 
-    const existingItemIndex = demandItems.findIndex(
-      (item) => item.itemId === newItem.itemId
-    );
-
-    if (existingItemIndex >= 0) {
-      const updatedItems = [...demandItems];
-      updatedItems[existingItemIndex] = newItem;
-      setValue("items", updatedItems);
-    } else {
-      setValue("items", [...demandItems, newItem]);
-    }
+    setValue("items", [...demandItems, newItem]);
+    setItemCounter(itemCounter + 1);
 
     setSelectedItemId("");
     setTotalPlan("");
   };
 
-  const handleRemoveItem = (itemId: number) => {
-    const updatedItems = demandItems.filter((item) => item.itemId !== itemId);
+  const handleRemoveItem = (uniqueId: number) => {
+    const updatedItems = (demandItems as DemandItemWithUniqueId[]).filter(
+      (item) => item.uniqueId !== uniqueId
+    );
     setValue("items", updatedItems);
   };
 
   const handleFormSubmit = (data: CreateDemandFormData) => {
-    createDemand(data, {
+    const cleanedData = {
+      ...data,
+      items: (data.items as DemandItemWithUniqueId[]).map(
+        ({ itemId, itemName, total_plan }) => ({
+          itemId,
+          itemName,
+          total_plan,
+        })
+      ),
+    };
+
+    createDemand(cleanedData, {
       onSuccess: () => {
         toast.success("Demanda criada com sucesso");
         setOpen(false);
         reset();
         setSelectedItemId("");
         setTotalPlan("");
+        setItemCounter(0);
       },
       onError: () => {
         toast.error("Erro ao criar demanda");
@@ -129,6 +138,7 @@ export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
     reset();
     setSelectedItemId("");
     setTotalPlan("");
+    setItemCounter(0);
   };
 
   useEffect(() => {
@@ -136,6 +146,7 @@ export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
       reset();
       setSelectedItemId("");
       setTotalPlan("");
+      setItemCounter(0);
     }
   }, [open, reset]);
 
@@ -267,8 +278,8 @@ export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {demandItems.map((item) => (
-                      <TableRow key={item.itemId} className="text-center">
+                    {(demandItems as DemandItemWithUniqueId[]).map((item) => (
+                      <TableRow key={item.uniqueId} className="text-center">
                         <TableCell>{item.itemId}</TableCell>
                         <TableCell>{item.itemName}</TableCell>
                         <TableCell>{item.total_plan}</TableCell>
@@ -277,7 +288,7 @@ export function CreateDemandDialog({ children }: CreateDemandDialogProps) {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleRemoveItem(item.itemId)}
+                            onClick={() => handleRemoveItem(item.uniqueId)}
                           >
                             <Trash2Icon className="w-4 h-4 text-red-600" />
                           </Button>

@@ -36,6 +36,7 @@ import {
 import {
   createDemandSchema,
   CreateDemandFormData,
+  DemandItemFormData,
 } from "@/schemas/demandSchema";
 import { formatDateToLocal, parseDateFromLocal } from "@/lib/utils";
 import { useUpdateDemand } from "@/hooks/useDemand";
@@ -47,6 +48,8 @@ interface UpdateDemandDialogProps {
   demand: Demand;
 }
 
+type DemandItemWithUniqueId = DemandItemFormData & { uniqueId: number };
+
 export function UpdateDemandDialog({
   children,
   demand,
@@ -54,6 +57,7 @@ export function UpdateDemandDialog({
   const [open, setOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState("");
   const [newItemTotalPlan, setNewItemTotalPlan] = useState("");
+  const [itemCounter, setItemCounter] = useState(0);
 
   const { mutate: updateDemand } = useUpdateDemand();
   const { data: items = [], isLoading: itemsLoading } = useGetItems();
@@ -81,7 +85,8 @@ export function UpdateDemandDialog({
       const startDate = demand.startDate.split("T")[0];
       const endDate = demand.endDate.split("T")[0];
 
-      const transformedItems = demand.demandItems.map((demandItem) => ({
+      const transformedItems = demand.demandItems.map((demandItem, index) => ({
+        uniqueId: index,
         itemId: demandItem.item.id,
         itemName: demandItem.item.name,
         total_plan: demandItem.total_plan,
@@ -91,6 +96,7 @@ export function UpdateDemandDialog({
       setValue("startDate", startDate);
       setValue("endDate", endDate);
       setValue("items", transformedItems);
+      setItemCounter(transformedItems.length);
     }
   }, [open, demand, setValue]);
 
@@ -99,11 +105,14 @@ export function UpdateDemandDialog({
       reset();
       setSelectedItemId("");
       setNewItemTotalPlan("");
+      setItemCounter(0);
     }
   }, [open, reset]);
 
-  const handleRemoveItem = (itemId: number) => {
-    const updatedItems = formItems.filter((item) => item.itemId !== itemId);
+  const handleRemoveItem = (uniqueId: number) => {
+    const updatedItems = (formItems as DemandItemWithUniqueId[]).filter(
+      (item) => item.uniqueId !== uniqueId
+    );
     setValue("items", updatedItems);
   };
 
@@ -115,24 +124,16 @@ export function UpdateDemandDialog({
     );
     if (!selectedItem) return;
 
-    const existingItemIndex = formItems.findIndex(
-      (item) => item.itemId === selectedItem.id
-    );
-
-    const itemToAdd = {
+    const itemToAdd: DemandItemWithUniqueId = {
+      uniqueId: itemCounter,
       itemId: selectedItem.id,
       itemName: selectedItem.name,
       total_plan: parseFloat(newItemTotalPlan),
       total_prod: 0,
     };
 
-    if (existingItemIndex >= 0) {
-      const updatedItems = [...formItems];
-      updatedItems[existingItemIndex] = itemToAdd;
-      setValue("items", updatedItems);
-    } else {
-      setValue("items", [...formItems, itemToAdd]);
-    }
+    setValue("items", [...formItems, itemToAdd]);
+    setItemCounter(itemCounter + 1);
 
     setSelectedItemId("");
     setNewItemTotalPlan("");
@@ -145,7 +146,7 @@ export function UpdateDemandDialog({
         data: {
           startDate: data.startDate,
           endDate: data.endDate,
-          items: data.items.map((item) => ({
+          items: (data.items as DemandItemWithUniqueId[]).map((item) => ({
             itemId: item.itemId,
             total_plan: item.total_plan,
             total_prod: item.total_prod || 0,
@@ -170,6 +171,7 @@ export function UpdateDemandDialog({
       reset();
       setSelectedItemId("");
       setNewItemTotalPlan("");
+      setItemCounter(0);
     }
   };
 
@@ -304,52 +306,54 @@ export function UpdateDemandDialog({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {formItems.map((item, idx) => (
-                      <TableRow key={item.itemId} className="text-center">
-                        <TableCell>{item.itemId}</TableCell>
-                        <TableCell>{item.itemName}</TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min="0"
-                            value={item.total_plan || ""}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setValue(
-                                `items.${idx}.total_plan`,
-                                value === "" ? 0 : parseFloat(value) || 0
-                              );
-                            }}
-                            className="w-24 mx-auto appearance-none"
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min="0"
-                            value={item.total_prod || ""}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setValue(
-                                `items.${idx}.total_prod`,
-                                value === "" ? 0 : parseFloat(value) || 0
-                              );
-                            }}
-                            className="w-24 mx-auto appearance-none"
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveItem(item.itemId)}
-                          >
-                            <Trash2Icon className="w-4 h-4 text-red-600" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {(formItems as DemandItemWithUniqueId[]).map(
+                      (item, idx) => (
+                        <TableRow key={item.uniqueId} className="text-center">
+                          <TableCell>{item.itemId}</TableCell>
+                          <TableCell>{item.itemName}</TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0"
+                              value={item.total_plan || ""}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setValue(
+                                  `items.${idx}.total_plan`,
+                                  value === "" ? 0 : parseFloat(value) || 0
+                                );
+                              }}
+                              className="w-24 mx-auto appearance-none"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0"
+                              value={item.total_prod || ""}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setValue(
+                                  `items.${idx}.total_prod`,
+                                  value === "" ? 0 : parseFloat(value) || 0
+                                );
+                              }}
+                              className="w-24 mx-auto appearance-none"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveItem(item.uniqueId)}
+                            >
+                              <Trash2Icon className="w-4 h-4 text-red-600" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    )}
                   </TableBody>
                 </Table>
               </div>
